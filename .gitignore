@@ -1,0 +1,16 @@
+# Keep commercial Flutter app, local backend, Colab & build binaries PRIVATE
+/mobile_app/
+/backend/
+/colab/
+/dist/
+/scripts/
+start_backend.bat
+signals/apexpulse_gpu_signals.json
+*.apk
+*.aab
+*.jks
+*.keystore
+key.properties
+.env
+__pycache__/
+*.pyc

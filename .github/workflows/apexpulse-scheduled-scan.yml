@@ -1,0 +1,70 @@
+name: ApexPulse Scheduled Global Market Scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      finalists:
+        description: "Number of top finalists for Stage 2 FinBERT research"
+        required: false
+        default: "75"
+  schedule:
+    # Mon-Fri ~10:30 AEDT (ASX Market Open) -> 23:30 UTC Sun-Thu
+    - cron: "30 23 * * 0-4"
+    # Mon-Fri ~13:30 AEDT (ASX Midday Scan) -> 02:30 UTC Mon-Fri
+    - cron: "30 2 * * 1-5"
+    # Mon-Fri ~16:30 AEDT (ASX Close Wrap) -> 05:30 UTC Mon-Fri
+    - cron: "30 5 * * 1-5"
+    # Tue-Sat ~08:15 AEDT (US Nasdaq & S&P 500 Close Wrap) -> 21:15 UTC Mon-Fri
+    - cron: "15 21 * * 1-5"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apexpulse-scan
+  cancel-in-progress: false
+
+jobs:
+  scan-global-markets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Cache HuggingFace FinBERT model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ runner.os }}-hf-finbert-v1
+
+      - name: Install dependencies (CPU PyTorch + Market Intelligence)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install yfinance pandas numpy transformers google-genai
+
+      - name: Run 1,000+ Global Index Scan
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python cloud_scanner/run_global_scan.py \
+            --output signals/apexpulse_signals.json \
+            --finalists "${{ github.event.inputs.finalists || '75' }}"
+
+      - name: Commit updated signals JSON to GitHub
+        run: |
+          git config user.name "ApexPulse Bot"
+          git config user.email "apexpulse-bot@users.noreply.github.com"
+          git add signals/apexpulse_signals.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: scheduled global scan $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push
+          else
+            echo "No signal changes to commit."
+          fi
